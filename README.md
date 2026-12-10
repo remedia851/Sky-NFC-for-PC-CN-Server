@@ -1,6 +1,6 @@
 # 光遇徽章助手（Sky Badge Assistant for PC）
 
-一个用来在 PC 版《光·遇》里**通过链接调 用徽章**的小工具。
+一个用来在 PC 版《光·遇》里**通过链接调用徽章**的小工具。
 
 不需要 NFC 读写器，不需要手机：
 
@@ -14,7 +14,7 @@
 
 > **本项目基于 [logosama/Sky_NFC_for_PC](https://github.com/logosama/Sky_NFC_for_PC)
 > （commit `695023c`）修改而来，不是原创作品。** 修改内容与文件清单见
-> [MODIFICATIONS.md](MODIFICATIONS.md)，许可与上游归属见 [NOTICE.md](NOTICE.md)。
+> [MODIFICATIONS.md](MODIFICATIONS.md).
 
 ---
 
