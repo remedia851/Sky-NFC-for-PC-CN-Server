@@ -14,7 +14,7 @@
 
 ## 1. 这个 hook 到底在干什么
 
-**让游戏自己去处理一条徽章链接**。
+一句话：**让游戏自己去处理一条徽章链接**。
 
 ```
 徽章数据（NFC 标签 / 存下来的链接）
@@ -36,11 +36,13 @@
 
 ## 2. 三个锚点
 
-| 名字 | 用途 | 国服 432080 (0.16.9) | 国服 421730 (0.16.8) | Steam 0.35.2 |
-|---|---|---|---|---|
-| `FIXED_ONOPENURL` | `Game::OnOpenedWithURL` 函数体 | RVA `0x15355a0` | RVA `0x14d3a60` | VA `0x141172680` |
-| `FIXED_VTABLE` | 该类虚表（含该函数项） | RVA `0x2437900` 第 16 项 | RVA `0x23a8f20` 第 16 项 | VA `0x141f0ed80` |
-| `FIXED_HOOK_TARGET` | 高频调用的 tick 源 | RVA `0x1d856e0` | RVA `0x1d03d20` | VA `0x141925e80` |
+| 名字 | 用途 | 国服 **434100 (0.17.1)** | 国服 432080 (0.16.9) | 国服 421730 (0.16.8) | Steam 0.35.2 |
+|---|---|---|---|---|---|
+| `FIXED_ONOPENURL` | `Game::OnOpenedWithURL` 函数体 | RVA `0x1567590` | RVA `0x15355a0` | RVA `0x14d3a60` | VA `0x141172680` |
+| `FIXED_VTABLE` | 该类虚表（含该函数项） | RVA `0x248bc80` 第 16 项 | RVA `0x2437900` 第 16 项 | RVA `0x23a8f20` 第 16 项 | VA `0x141f0ed80` |
+| `FIXED_HOOK_TARGET` | 高频调用的 tick 源 | RVA `0x1dd5180` | RVA `0x1d856e0` | RVA `0x1d03d20` | VA `0x141925e80` |
+
+当前校准的是 **434100 / 0.17.1**（2026-12-30 更新）。
 
 - **ONOPENURL**：真正干活的函数。
 - **VTABLE**：用来在进程内存里「扫」出活的 `Game` 实例——
@@ -57,7 +59,7 @@
 
 原项目用的是绝对 VA（`0x141172680`），隐含假设「镜像加载在首选基址 `0x140000000`」。
 
-实测每台机器上客户端每次启动的基址都不一样：
+实测这台机器上客户端每次启动的基址都不一样：
 
 ```
 0x7ff7ae630000
@@ -75,12 +77,12 @@ uint64_t fixed_openurl = mi.base + FIXED_ONOPENURL;
 `hook/common.c` 里 `common_init()` 就是这么做的，日志里能看到：
 
 ```
-module base=0x7ff6b3630000 text=... rdata=...
-resolve: onopenurl=0x7ff6b4b655a0 hook_target=0x7ff6b9f056e0
-vtable=0x7ff6b5a67900
+module base=0x7ff64c340000 text=... rdata=...
+resolve: onopenurl=0x7ff64d8a7590 hook_target=0x7ff64e115180
+vtable=0x7ff64e7cbc80
 ```
 
-三个值分别等于 `base + 0x15355a0`、`base + 0x1d856e0`、`base + 0x2437900`。
+三个值分别等于 `base + 0x1567590`、`base + 0x1dd5180`、`base + 0x248bc80`。
 
 ---
 
@@ -138,7 +140,7 @@ python tools/re/find_anchor.py "%APPDATA%\sky-badge\dump"
 55 41 57 41 56 41 55 41 54 56 57 53 B8 …  ← 目标：8 个 push + mov eax,帧大小
 ```
 
-这个坑踩过两次。真正的函数栈帧非常大（421730 是 `0x17c78`，432080 是 `0x17cb8`），
+这个坑踩过两次。真正的函数栈帧非常大（421730 是 `0x17c78`，432080 和 434100 都是 `0x17cb8`），
 所以序言里紧跟 `53` 的是 `B8 imm32`（`mov eax, frame_size`）然后 `E8` 调 `__chkstk`。
 
 ---
@@ -215,7 +217,7 @@ __asm__ volatile("call *%0" :: "r"(g_onopenurl_fn), "r"(r1), "r"(r2), "r"(r3)
 后果：注入不崩，但游戏会真的往聊天频道发一条消息——当时看到的现象是
 「游戏里出现了我注入的链接」。
 
-**正确的那个是第 16 项**（偏移 `+0x80`，432080 上是 RVA `0x15355a0`）。
+**正确的那个是第 16 项**（偏移 `+0x80`，434100 上是 RVA `0x1567590`）。
 判别方法：第 16 项里才有完整的
 
 ```
@@ -263,7 +265,7 @@ LONG_PTR wp = GetWindowLongPtrW(h, GWLP_WNDPROC);
 
 ## 9. 游戏更新后：完整重锚流程
 
-游戏大版本更新后，锚点会整体位移（421730 → 432080 位移了约 0x5 万字节）。
+游戏大版本更新后，锚点会整体位移（421730 → 432080 位移了约 0x5 万字节；432080 → 434100 又移了约 0x3 万字节）。
 表现为 `ping` 返回 `fn=0x0`，或者 `hook FAIL`。
 
 ### 步骤 1：拿到新代码段
@@ -279,17 +281,39 @@ dump 落在 `%APPDATA%\sky-badge\dump\`，文件名带 RVA，例如 `text_1000.b
 
 ### 步骤 2：算新锚点
 
+这一步要算三样东西，**来自两套方法**，不能只跑一个脚本就完事。
+
+**2.1 `OnOpenedWithURL` 函数体**（靠函数里的日志串做 xref）
+
 ```bash
 python tools/re/find_anchor.py "%APPDATA%\sky-badge\dump"
 ```
 
-输出候选函数头和首字节。**看过序言**确认不是前一个小函数（见第 5 节）。
+输出候选函数头和首字节。**看过序言**确认不是前一个小函数（见第 5 节）：
+目标是 8 个 push + `B8 <frame>` + `E8` 调 `__chkstk`；看到 `55 48 83 EC 30`
+这种小序言就继续往后找。
+
+**2.2 tick 函数**（没有日志串，必须用单独的脚本）
+
+`find_anchor.py` 的输出里**没有** tick 函数的任何信息。tick 函数是在
+`.text` 里按「序言 + 第一个 `LEA` 指向 `"null"` 哨兵」扫出来的：
+
+```bash
+python tools/re/find_tick.py "%APPDATA%\sky-badge\dump"
+```
+
+判据：序言 `55 56 48 83 EC 28 48 8D 6C 24 20 48 89 CE 48 8D 15 <disp> E8 ...`，
+且 `<disp>` 指向 `.rdata` 里的字符串 `"null"`。脚本会打印唯一命中的 RVA、
+`LEA` 位移字节（要填进 `SIG_HOOK_ADDR`）和 `FIXED_HOOK_TARGET` 的取值。
+
+> **把结果交给 AI 时，两个脚本的输出都要贴**。只贴 `find_anchor.py` 的
+> 「候选函数头 + 首字节」，AI 是推不出 tick 的——那段输出里根本没有 tick 的信息。
+
+**2.3 虚表**
 
 虚表用「指向该函数的指针在 `.rdata` 里的位置」反推，槽位一般仍是第 16 项。
-
-tick 源用 `tools/re/find_tick.py` 的判据：序言是
-`55 56 48 83 EC 28 48 8D 6C 24 20 48 89 CE 48 8D 15 <disp> E8 ...`，
-且 `<disp>` 指向的字符串是 `"null"` 哨兵。
+也可以让旧 DLL 的 `ping` 给出 `vt`（它内部会 `find_vtable`），
+再用 `vt - base` 得到 RVA。
 
 ### 步骤 3：改 `hook/common.c` 五处
 
